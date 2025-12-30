@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ashley Esper’s Universal Guitar Tuning Transposer</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #0f172a;
+      color: #e5e7eb;
+      padding: 16px;
+      max-width: 1300px;
+      margin: auto;
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 0.5rem; text-align: center; }
+    label { display: block; margin-top: 12px; font-weight: 600; font-size: 0.95rem; }
+    textarea {
+      width: 100%; margin-top: 6px; padding: 12px; border-radius: 10px; border: none; font-size: 1rem;
+    }
+    select {
+      width: 100%; margin-top: 6px; padding: 12px; font-size: 1rem; border-radius: 10px;
+      border: 1px solid #334155; background: #020617; color: #e5e7eb;
+      -webkit-appearance: menulist; appearance: menulist; pointer-events: auto; position: relative; z-index: auto;
+    }
+    button {
+      margin-top: 18px; width: 100%; padding: 16px; font-size: 1.05rem; font-weight: 700;
+      border-radius: 16px; border: none; cursor: pointer; background: #38bdf8; color: #020617;
+    }
+    .output { margin-top: 20px; padding: 18px; background: #020617; border-radius: 18px; }
+    .mono { font-family: monospace; white-space: pre-wrap; font-size: 0.95rem; }
+    .row { display: block; }
+    .row>div { margin-top: 12px; }
+    .hint { opacity: .75; font-size: .85rem; text-align: center; }
+    .tag { display: inline-block; padding: 4px 8px; border-radius: 8px; background: #1e293b; margin: 4px 4px 0 0; font-size: .75rem; }
+    @media (min-width: 768px) { .row { display: flex; gap: 14px; } .row>div { flex: 1; min-width: 260px; } button { width: auto; } h1 { font-size: 2.2rem; text-align: left; } }
+    pre.tab { background:#020617; color:#e5e7eb; padding:10px; border-radius:12px; overflow-x:auto; }
+    .approx { font-style: italic; opacity: 0.7; }
+  </style>
+</head>
+<body>
+
+<h1>Ashley Esper’s Universal Guitar Tuning Transposer</h1>
+<p class="hint">Any tuning → any tuning. Capo logic, Nashville numbers, modal awareness, voicings, and tabs.</p>
+
+<label>Chord Progression</label>
+<textarea id="chords" rows="3" placeholder="G  D/F#  Em7  Cadd9"></textarea>
+
+<div class="row">
+  <div>
+    <label>Original Tuning</label>
+    <select id="fromTuning"></select>
+  </div>
+  <div>
+    <label>Target Tuning</label>
+    <select id="toTuning"></select>
+  </div>
+  <div>
+    <label>Capo on Original Tuning</label>
+    <select id="fromCapo">
+      <option value="0">No capo</option>
+      <option value="1">Capo 1</option>
+      <option value="2">Capo 2</option>
+      <option value="3">Capo 3</option>
+      <option value="4">Capo 4</option>
+      <option value="5">Capo 5</option>
+      <option value="6">Capo 6</option>
+      <option value="7">Capo 7</option>
+      <option value="8">Capo 8</option>
+      <option value="9">Capo 9</option>
+      <option value="10">Capo 10</option>
+      <option value="11">Capo 11</option>
+    </select>
+  </div>
+  <div>
+    <label>Performance Mode</label>
+    <select id="mode">
+      <option value="folk">Singer-Songwriter / Drone</option>
+      <option value="band">Band-Friendly Harmony</option>
+      <option value="ben">Ben Howard / Modal</option>
+    </select>
+  </div>
+</div>
+
+<button onclick="analyze()">Analyze & Transpose</button>
+<div class="output" id="output"></div>
+
+<script>
+const NOTES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const TUNINGS={
+  standard:{name:'Standard',strings:['E','A','D','G','B','E'],root:'E'},
+  dropD:{name:'Drop D',strings:['D','A','D','G','B','E'],root:'D'},
+  db:{name:'Db Standard',strings:['Db','Ab','Db','Gb','Bb','Db'],root:'Db'},
+  openD:{name:'Open D',strings:['D','A','D','F#','A','D'],root:'D'},
+  openE:{name:'Open E',strings:['E','B','E','G#','B','E'],root:'E'},
+  openG:{name:'Open G',strings:['D','G','D','G','B','D'],root:'G'},
+  openA:{name:'Open A',strings:['E','A','E','A','C#','E'],root:'A'},
+  openC:{name:'Open C',strings:['C','G','C','G','C','E'],root:'C'},
+  dadgad:{name:'DADGAD',strings:['D','A','D','G','A','D'],root:'D'},
+  benHoward:{name:'Ben Howard (CGCGGC)',strings:['C','G','C','G','G','C'],root:'C'}
+};
+
+const VOICINGS={
+  standard:{I:{folk:'000000',band:'320003',ben:'002320'},ii:{folk:'002200',band:'x24432',ben:'002200'},IV:{folk:'001230',band:'x32010',ben:'001230'},V:{folk:'003210',band:'x32003',ben:'003210'}},
+  openD:{I:{folk:'000000',band:'000232',ben:'000232'},ii:{folk:'002200',band:'222400',ben:'002200'},IV:{folk:'555000',band:'555755',ben:'555000'},V:{folk:'777000',band:'777777',ben:'777000'}},
+  openG:{I:{folk:'000000',band:'320003',ben:'000000'},ii:{folk:'020000',band:'x20200',ben:'020000'},IV:{folk:'555000',band:'555755',ben:'555000'},V:{folk:'777000',band:'777777',ben:'777000'}},
+  db:{I:{folk:'x46664',band:'x46564',ben:'x46664'},ii:{folk:'x46654',band:'x46654',ben:'x46654'},IV:{folk:'554455',band:'x46654',ben:'554455'},V:{folk:'776677',band:'x46677',ben:'776677'}}
+};
+
+function init(){
+  const from=document.getElementById('fromTuning');
+  const to=document.getElementById('toTuning');
+  from.innerHTML=''; to.innerHTML='';
+  Object.entries(TUNINGS).forEach(([k,v])=>{
+    from.appendChild(new Option(v.name,k));
+    to.appendChild(new Option(v.name,k));
+  });
+  from.value='standard'; to.value='openD';
+}
+document.addEventListener('DOMContentLoaded', init);
+
+function noteIndex(n){return NOTES.indexOf(n);}
+function parseChord(ch){
+  const m=ch.match(/^([A-G]#?)(m?)([^/]*)?(?:\/([A-G]#?))?$/);
+  if(!m) return null;
+  return{root:m[1],minor:m[2]==='m',quality:m[3]||'',bass:m[4]||null};
+}
+function detectKey(chords){return chords[0].root;}
+function detectMode(chords,key){return chords.some(c=>((noteIndex(c.root)-noteIndex(key)+12)%12)===10)?'Mixolydian':'Major / Modal';}
+function toNashville(ch,key){
+  const SCALE_DEGREES=[0,2,4,5,7,9,11];
+  const ROMANS=['I','ii','iii','IV','V','vi','vii°'];
+  const diff=(noteIndex(ch.root)-noteIndex(key)+12)%12;
+  const deg=SCALE_DEGREES.indexOf(diff);
+  if(deg===-1) return '?';
+  let r=ROMANS[deg]; if(ch.minor) r=r.toLowerCase(); if(ch.quality.includes('7')) r+='7'; if(ch.quality.includes('sus')) r+=ch.quality;
+  return r;
+}
+function capoBetween(songKey,targetRoot,fromCapo){ return (noteIndex(songKey)+parseInt(fromCapo)-noteIndex(targetRoot)+12)%12; }
+
+function analyze(){
+  const input=document.getElementById('chords').value.trim();
+  if(!input) return;
+  const chords=input.split(/\s+/).map(parseChord).filter(Boolean);
+  const from=document.getElementById('fromTuning').value;
+  const to=document.getElementById('toTuning').value;
+  const mode=document.getElementById('mode').value;
+  const fromCapo=document.getElementById('fromCapo').value;
+  const key=detectKey(chords);
+  const modal=detectMode(chords,key);
+  const capo=capoBetween(key,TUNINGS[to].root,fromCapo);
+  const nash=chords.map(c=>toNashville(c,key));
+  let html=`<span class="tag">Key: ${key}</span><span class="tag">Orig Capo: ${fromCapo}</span><span class="tag">Capo: ${capo}</span><span class="tag">Mode: ${modal}</span><br><br>`;
+  html+=`<strong>Nashville:</strong><div class="mono">${nash.join('  ')}</div><br>`;
+  if(VOICINGS[to]){
+    const shapes=nash.map(n=>{
+      let base=n.replace(/7|sus.*/,'');
+      let approx=false;
+      if(!VOICINGS[to][base]){
+        // Find closest available voicing
+        const keys=Object.keys(VOICINGS[to]);
+        base=keys.reduce((a,b)=>a.length>=b.length?a:b);
+        approx=true;
+      }
+      const voicing=VOICINGS[to][base]?.[mode]||'<em>No available voicing</em>';
+      return approx ? `<span class="approx">${voicing} (closest available)</span>` : voicing;
+    });
+    html+=`<strong>Voicings (${TUNINGS[to].name} - ${mode}):</strong><pre class="tab">${shapes.join('  ')}</pre>`;
+  } else { html+=`<em>No voicing library yet — Nashville + capo still valid.</em>`; }
+  document.getElementById('output').innerHTML=html;
+}
+</script>
+
+</body>
+</html>
